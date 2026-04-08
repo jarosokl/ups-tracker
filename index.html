@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<meta name="theme-color" content="#1A56DB" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="UPS Tracker" />
+<title>UPS Servicetracker</title>
+<link rel="manifest" href="/manifest.json" />
+<link rel="apple-touch-icon" href="/icon-192.png" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+/* ── Reset & base ── */
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:16px;background:#F8FAFC;color:#1E293B;}
+button{font-family:inherit;cursor:pointer;}
+input,textarea,select{font-family:inherit;}
+
+/* ── Login page ── */
+#login-page{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;background:linear-gradient(135deg,#EFF6FF 0%,#F8FAFC 100%);}
+.login-card{background:#fff;border-radius:16px;border:1px solid #E2E8F0;padding:40px 36px;width:100%;max-width:400px;box-shadow:0 4px 24px rgba(0,0,0,0.08);}
+.login-logo{text-align:center;margin-bottom:28px;}
+.login-logo-icon{width:56px;height:56px;background:#1A56DB;border-radius:14px;display:inline-flex;align-items:center;justify-content:center;margin-bottom:12px;}
+.login-logo h1{font-size:22px;font-weight:600;color:#1E293B;}
+.login-logo p{font-size:14px;color:#64748B;margin-top:4px;}
+.form-group{margin-bottom:16px;}
+.form-group label{display:block;font-size:13px;font-weight:500;color:#475569;margin-bottom:6px;}
+.form-group input{width:100%;padding:10px 12px;border-radius:8px;border:1px solid #CBD5E1;font-size:15px;transition:border-color .15s;}
+.form-group input:focus{outline:none;border-color:#1A56DB;box-shadow:0 0 0 3px rgba(26,86,219,0.1);}
+.btn-login{width:100%;padding:11px;background:#1A56DB;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:600;margin-top:8px;transition:background .15s;}
+.btn-login:hover{background:#1645B0;}
+.btn-login:disabled{background:#93C5FD;cursor:not-allowed;}
+.login-error{background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:12px;display:none;}
+
+/* ── App shell ── */
+#app{display:none;flex-direction:column;height:100vh;max-height:100vh;overflow:hidden;}
+.topbar{background:#fff;border-bottom:1px solid #E2E8F0;padding:0 16px;display:flex;align-items:center;justify-content:space-between;height:52px;flex-shrink:0;gap:8px;}
+.topbar-title{font-size:15px;font-weight:600;color:#1E293B;white-space:nowrap;}
+.topbar-right{display:flex;align-items:center;gap:8px;}
+.user-badge{font-size:12px;color:#64748B;display:none;}
+@media(min-width:500px){.user-badge{display:block;}}
+.btn-logout{font-size:12px;padding:5px 10px;border-radius:6px;border:1px solid #E2E8F0;background:transparent;color:#64748B;}
+.btn-logout:hover{background:#F1F5F9;}
+
+/* ── Tab bar ── */
+.tabbar{background:#fff;border-bottom:1px solid #E2E8F0;display:flex;flex-shrink:0;}
+.tab-btn{flex:1;padding:12px 4px;font-size:13px;font-weight:500;color:#64748B;border:none;background:transparent;border-bottom:2px solid transparent;transition:all .15s;}
+.tab-btn.active{color:#1A56DB;border-bottom-color:#1A56DB;}
+.tab-btn:hover{color:#1A56DB;background:#F8FAFC;}
+
+/* ── Content area ── */
+.content{flex:1;overflow-y:auto;padding:14px;}
+
+/* ── Stats row ── */
+.stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;}
+.stat-card{background:#fff;border-radius:10px;border:1px solid #E2E8F0;padding:12px 10px;text-align:center;}
+.stat-num{font-size:24px;font-weight:700;color:#1E293B;}
+.stat-label{font-size:11px;color:#64748B;margin-top:2px;}
+
+/* ── Alerts ── */
+.alerts-section{margin-bottom:12px;}
+.alerts-title{font-size:12px;font-weight:600;color:#64748B;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;}
+.alert-card{background:#fff;border-radius:8px;border:1px solid #E2E8F0;padding:10px 12px;margin-bottom:6px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;transition:background .1s;}
+.alert-card:hover{background:#F8FAFC;}
+.alert-name{font-size:13px;font-weight:500;color:#1E293B;}
+.alert-addr{font-size:12px;color:#64748B;margin-top:1px;}
+.badge{font-size:11px;padding:3px 8px;border-radius:20px;font-weight:600;white-space:nowrap;}
+.badge-red{background:#FEF2F2;color:#991B1B;}
+.badge-orange{background:#FFF7ED;color:#9A3412;}
+
+/* ── Map ── */
+.map-card{background:#fff;border-radius:12px;border:1px solid #E2E8F0;overflow:hidden;margin-bottom:12px;}
+#map{height:340px;width:100%;}
+.map-legend{display:flex;gap:14px;padding:9px 14px;border-top:1px solid #E2E8F0;flex-wrap:wrap;}
+.legend-item{display:flex;align-items:center;gap:5px;font-size:12px;color:#64748B;}
+.ldot{width:11px;height:11px;border-radius:50%;flex-shrink:0;}
+
+/* ── List & filter ── */
+.search-input{width:100%;padding:9px 12px;border-radius:8px;border:1px solid #CBD5E1;font-size:14px;margin-bottom:10px;}
+.search-input:focus{outline:none;border-color:#1A56DB;}
+.filter-row{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;}
+.fbtn{padding:5px 12px;border-radius:20px;font-size:12px;font-weight:500;border:1px solid #CBD5E1;background:transparent;color:#64748B;transition:all .1s;}
+.fbtn:hover,.fbtn.active{background:#EFF6FF;color:#1A56DB;border-color:#93C5FD;}
+.fbtn.f-red.active{background:#FEF2F2;color:#991B1B;border-color:#FECACA;}
+.fbtn.f-orange.active{background:#FFF7ED;color:#9A3412;border-color:#FED7AA;}
+.fbtn.f-green.active{background:#F0FDF4;color:#166534;border-color:#BBF7D0;}
+
+.ups-card{background:#fff;border-radius:10px;border:1px solid #E2E8F0;padding:13px 14px;cursor:pointer;margin-bottom:8px;transition:background .1s;}
+.ups-card:hover{background:#F8FAFC;}
+.ups-card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;}
+.ups-card-name{font-size:14px;font-weight:600;color:#1E293B;display:flex;align-items:center;gap:6px;}
+.sdot{width:9px;height:9px;border-radius:50%;flex-shrink:0;}
+.ups-card-days{font-size:12px;font-weight:600;}
+.ups-card-addr{font-size:13px;color:#64748B;}
+.ups-card-meta{font-size:12px;color:#94A3B8;margin-top:3px;}
+.empty-state{text-align:center;padding:40px 20px;color:#94A3B8;font-size:14px;}
+
+/* ── Form ── */
+.form-card{background:#fff;border-radius:12px;border:1px solid #E2E8F0;padding:18px;}
+.form-card h2{font-size:16px;font-weight:600;margin-bottom:16px;color:#1E293B;}
+.frow{margin-bottom:13px;}
+.frow label{display:block;font-size:13px;font-weight:500;color:#475569;margin-bottom:4px;}
+.frow input,.frow textarea,.frow select{width:100%;padding:9px 11px;border-radius:8px;border:1px solid #CBD5E1;font-size:14px;color:#1E293B;transition:border-color .15s;background:#fff;}
+.frow input:focus,.frow textarea:focus{outline:none;border-color:#1A56DB;box-shadow:0 0 0 3px rgba(26,86,219,0.08);}
+.frow textarea{min-height:60px;resize:vertical;}
+.frow-2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.gps-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:10px;border-radius:8px;border:1px solid #93C5FD;background:#EFF6FF;color:#1D4ED8;font-size:14px;font-weight:500;margin-bottom:8px;transition:background .1s;}
+.gps-btn:hover{background:#DBEAFE;}
+.gps-btn svg{flex-shrink:0;}
+.gps-status{font-size:12px;text-align:center;padding:6px 10px;border-radius:8px;background:#F1F5F9;color:#64748B;margin-bottom:10px;display:none;}
+.section-divider{border:none;border-top:1px solid #E2E8F0;margin:16px 0;}
+.section-label{font-size:13px;font-weight:600;color:#1E293B;margin-bottom:10px;}
+.img-preview{width:100%;max-height:180px;object-fit:cover;border-radius:8px;margin-bottom:8px;}
+.img-upload-label{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;padding:9px;border-radius:8px;border:1px dashed #CBD5E1;background:transparent;color:#64748B;font-size:13px;cursor:pointer;transition:background .1s;}
+.img-upload-label:hover{background:#F8FAFC;}
+.btn-primary{width:100%;padding:11px;background:#1A56DB;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:600;margin-bottom:8px;transition:background .15s;}
+.btn-primary:hover{background:#1645B0;}
+.btn-secondary{width:100%;padding:9px;background:transparent;color:#64748B;border:1px solid #CBD5E1;border-radius:8px;font-size:14px;transition:all .1s;display:none;}
+.btn-secondary:hover{background:#F1F5F9;}
+.form-msg{font-size:13px;text-align:center;margin-top:8px;min-height:18px;}
+
+/* ── Modal overlay ── */
+.overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(15,23,42,0.5);z-index:2000;display:none;align-items:flex-start;justify-content:center;padding:16px;overflow-y:auto;}
+.overlay.open{display:flex;}
+.modal{background:#fff;border-radius:16px;border:1px solid #E2E8F0;padding:20px;width:100%;max-width:460px;margin:auto;}
+.modal-title{font-size:16px;font-weight:600;color:#1E293B;display:flex;align-items:center;gap:8px;margin-bottom:14px;}
+.modal-tabs{display:flex;gap:4px;margin-bottom:14px;border-bottom:1px solid #E2E8F0;padding-bottom:0;}
+.mtab{font-size:13px;padding:6px 12px;border:none;background:transparent;color:#64748B;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;font-weight:500;}
+.mtab.active{color:#1A56DB;border-bottom-color:#1A56DB;}
+.detail-row{display:flex;justify-content:space-between;align-items:flex-start;padding:7px 0;border-bottom:1px solid #F1F5F9;font-size:13px;}
+.detail-row:last-of-type{border-bottom:none;}
+.dl{color:#64748B;flex-shrink:0;margin-right:10px;}
+.dv{color:#1E293B;font-weight:500;text-align:right;word-break:break-word;max-width:65%;}
+.service-box{background:#F8FAFC;border-radius:10px;padding:14px;margin-top:12px;}
+.service-box-title{font-size:13px;font-weight:600;color:#1E293B;margin-bottom:10px;}
+.service-input{width:100%;padding:8px 10px;border-radius:8px;border:1px solid #CBD5E1;font-size:13px;margin-bottom:7px;background:#fff;color:#1E293B;}
+.service-input:focus{outline:none;border-color:#1A56DB;}
+.btn-service{width:100%;padding:9px;background:#F0FDF4;color:#166534;border:1px solid #BBF7D0;border-radius:8px;font-size:14px;font-weight:600;transition:background .1s;}
+.btn-service:hover{background:#DCFCE7;}
+.modal-actions{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;}
+.modal-actions button{flex:1;min-width:80px;padding:8px 12px;border-radius:8px;font-size:13px;font-weight:500;}
+.btn-edit{background:transparent;color:#475569;border:1px solid #CBD5E1;}
+.btn-edit:hover{background:#F1F5F9;}
+.btn-delete{background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;}
+.btn-delete:hover{background:#FEE2E2;}
+.btn-close{background:transparent;color:#475569;border:1px solid #CBD5E1;}
+.btn-close:hover{background:#F1F5F9;}
+.hist-item{background:#F8FAFC;border-radius:8px;padding:10px 12px;margin-bottom:7px;}
+.hist-top{display:flex;justify-content:space-between;margin-bottom:4px;}
+.hist-date{font-size:12px;font-weight:600;color:#1E293B;}
+.hist-by{font-size:12px;color:#64748B;}
+.hist-comment{font-size:13px;color:#374151;padding-top:5px;border-top:1px solid #E5E7EB;margin-top:4px;}
+.no-hist{text-align:center;padding:20px;font-size:13px;color:#94A3B8;}
+.img-full{width:100%;border-radius:10px;margin-bottom:10px;}
+.img-placeholder{width:100%;height:100px;border-radius:10px;background:#F1F5F9;border:1px dashed #CBD5E1;display:flex;align-items:center;justify-content:center;font-size:13px;color:#94A3B8;margin-bottom:8px;cursor:pointer;}
+
+/* ── Loading spinner ── */
+#loading{position:fixed;top:0;left:0;width:100%;height:100%;background:#F8FAFC;display:flex;align-items:center;justify-content:center;z-index:9999;flex-direction:column;gap:12px;}
+.spinner{width:36px;height:36px;border:3px solid #E2E8F0;border-top-color:#1A56DB;border-radius:50%;animation:spin .7s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+#loading p{font-size:14px;color:#64748B;}
+
+/* ── Toast ── */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1E293B;color:#fff;padding:10px 20px;border-radius:20px;font-size:13px;font-weight:500;z-index:9998;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap;}
+.toast.show{opacity:1;}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar{width:5px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:#CBD5E1;border-radius:10px;}
+
+/* ── Leaflet popup fix ── */
+.leaflet-popup-content-wrapper{border-radius:10px!important;box-shadow:0 4px 16px rgba(0,0,0,0.12)!important;}
+.leaflet-popup-content{margin:12px 14px!important;font-size:13px!important;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif!important;}
+.popup-name{font-weight:600;font-size:14px;color:#1E293B;margin-bottom:4px;}
+.popup-addr{color:#64748B;font-size:12px;margin-bottom:6px;}
+.popup-days{font-weight:600;font-size:13px;}
+.popup-link{display:inline-block;margin-top:6px;color:#1A56DB;font-size:12px;text-decoration:none;font-weight:500;}
+</style>
+</head>
+<body>
+
+<!-- Loading screen -->
+<div id="loading">
+  <div class="spinner"></div>
+  <p>Laster UPS Servicetracker...</p>
+</div>
+
+<!-- Login page -->
+<div id="login-page" style="display:none;">
+  <div class="login-card">
+    <div class="login-logo">
+      <div class="login-logo-icon">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="16" r="1.5" fill="white" stroke="none"/></svg>
+      </div>
+      <h1>UPS Servicetracker</h1>
+      <p>Logg inn for å fortsette</p>
+    </div>
+    <div class="form-group">
+      <label>E-postadresse</label>
+      <input type="email" id="login-email" placeholder="navn@firma.no" autocomplete="email" />
+    </div>
+    <div class="form-group">
+      <label>Passord</label>
+      <input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password" />
+    </div>
+    <button class="btn-login" id="login-btn" onclick="doLogin()">Logg inn</button>
+    <div class="login-error" id="login-error"></div>
+  </div>
+</div>
+
+<!-- Main app -->
+<div id="app">
+  <div class="topbar">
+    <span class="topbar-title">UPS Servicetracker</span>
+    <div class="topbar-right">
+      <span class="user-badge" id="user-email"></span>
+      <button class="btn-logout" onclick="doLogout()">Logg ut</button>
+    </div>
+  </div>
+
+  <div class="tabbar">
+    <button class="tab-btn active" id="tab-kart" onclick="switchTab('kart',this)">Kart</button>
+    <button class="tab-btn" id="tab-liste" onclick="switchTab('liste',this)">Liste</button>
+    <button class="tab-btn" id="tab-ny" onclick="switchTab('ny',this)">+ Legg til</button>
+  </div>
+
+  <!-- KART TAB -->
+  <div class="content" id="view-kart">
+    <div class="stats-row">
+      <div class="stat-card"><div class="stat-num" id="stat-total">0</div><div class="stat-label">Totalt</div></div>
+      <div class="stat-card"><div class="stat-num" style="color:#EA580C;" id="stat-snart">0</div><div class="stat-label">Snart forfall</div></div>
+      <div class="stat-card"><div class="stat-num" style="color:#DC2626;" id="stat-kritisk">0</div><div class="stat-label">Kritisk</div></div>
+    </div>
+    <div id="alerts-wrap"></div>
+    <div class="map-card">
+      <div id="map"></div>
+      <div class="map-legend">
+        <div class="legend-item"><div class="ldot" style="background:#16A34A;"></div>OK (over 3 mnd.)</div>
+        <div class="legend-item"><div class="ldot" style="background:#EA580C;"></div>Snart (under 3 mnd.)</div>
+        <div class="legend-item"><div class="ldot" style="background:#DC2626;"></div>Kritisk (under 1 mnd.)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LISTE TAB -->
+  <div class="content" id="view-liste" style="display:none;">
+    <input class="search-input" type="text" placeholder="Søk etter kunde eller adresse..." oninput="renderList(this.value)" id="list-search" />
+    <div class="filter-row">
+      <button class="fbtn active" id="f-all" onclick="setFilter('all',this)">Alle</button>
+      <button class="fbtn f-red" id="f-red" onclick="setFilter('red',this)">Kritisk</button>
+      <button class="fbtn f-orange" id="f-orange" onclick="setFilter('orange',this)">Snart forfall</button>
+      <button class="fbtn f-green" id="f-green" onclick="setFilter('green',this)">OK</button>
+    </div>
+    <div id="ups-list"></div>
+  </div>
+
+  <!-- LEGG TIL TAB -->
+  <div class="content" id="view-ny" style="display:none;">
+    <div class="form-card">
+      <h2 id="form-title">Registrer ny UPS</h2>
+      <input type="hidden" id="edit-id" value="" />
+
+      <div class="frow"><label>Kundenavn *</label><input type="text" id="f-navn" placeholder="Bedrift AS" /></div>
+      <div class="frow"><label>Kontaktperson</label><input type="text" id="f-kontakt" placeholder="Ola Nordmann" /></div>
+      <div class="frow"><label>Telefonnummer</label><input type="tel" id="f-tlf" placeholder="+47 900 00 000" /></div>
+      <div class="frow"><label>UPS-modell / serienummer</label><input type="text" id="f-modell" placeholder="APC Smart-UPS 1500" /></div>
+      <div class="frow"><label>Dato for siste service *</label><input type="date" id="f-dato" /></div>
+      <div class="frow"><label>Merknader</label><textarea id="f-info" placeholder="Tilgangskode, etasje, parkering..."></textarea></div>
+
+      <div class="frow">
+        <label>Bilde av UPS</label>
+        <div id="img-preview-wrap"></div>
+        <label class="img-upload-label" for="f-bilde">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          Last opp bilde
+        </label>
+        <input type="file" id="f-bilde" accept="image/*" style="display:none;" onchange="previewImg(this)" />
+      </div>
+
+      <hr class="section-divider" />
+      <div class="section-label">Posisjon</div>
+
+      <button class="gps-btn" onclick="hentGPS()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/></svg>
+        Bruk gjeldende GPS-posisjon
+      </button>
+      <div id="gps-status" class="gps-status"></div>
+
+      <div class="frow"><label>Adresse (manuell)</label><input type="text" id="f-adresse" placeholder="Gateveien 1, Oslo" /></div>
+      <div class="frow-2">
+        <div class="frow"><label>Breddegrad</label><input type="number" id="f-lat" placeholder="59.9139" step="0.00001" /></div>
+        <div class="frow"><label>Lengdegrad</label><input type="number" id="f-lng" placeholder="10.7522" step="0.00001" /></div>
+      </div>
+
+      <button class="btn-primary" onclick="lagreUPS()" id="save-btn">Registrer UPS</button>
+      <button class="btn-secondary" id="cancel-btn" onclick="avbryt()">Avbryt redigering</button>
+      <div class="form-msg" id="form-msg"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Detail modal -->
+<div class="overlay" id="overlay" onclick="overlayClick(event)">
+  <div class="modal" id="modal-content"></div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ════════════════════════════════════════════════
+//  KONFIGURASJON — bytt ut disse tre verdiene
+// ════════════════════════════════════════════════
+const SUPABASE_URL  = 'https://qyphuiyuernrxmakpvxq.supabase.co';
+const SUPABASE_KEY  = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF5cGh1aXl1ZXJucnhtYWtwdnhxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU2NzA5NzcsImV4cCI6MjA5MTI0Njk3N30.MGoZoJgvSS5J4fT472ZW3xJTRcs1HkZqslWIphCOOe8';
+const MAPBOX_TOKEN  = 'pk.eyJ1IjoiamFucm9nZXIxIiwiYSI6ImNtbnFlMXB3ZzAwbXoycXF0ZnhqcGx2dHYifQ.ySYhAFT9xs2MmvGMT6kRYg
+';
+// ════════════════════════════════════════════════
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let leafletMap = null;
+let mapMarkers = [];
+let allUPS = [];
+let activeFilter = 'all';
+let pendingImg = null;
+let currentUser = null;
+
+// ── Utils ──
+function daysUntilNext(dateStr) {
+  const next = new Date(dateStr);
+  next.setDate(next.getDate() + 365);
+  return Math.round((next - new Date()) / 86400000);
+}
+function statusColor(d) { return d < 30 ? '#DC2626' : d < 90 ? '#EA580C' : '#16A34A'; }
+function statusText(d) { return d < 0 ? 'Forfalt!' : d + ' dager igjen'; }
+function today() { return new Date().toISOString().split('T')[0]; }
+function toast(msg, dur=2500) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), dur);
+}
+
+// ── Auth ──
+async function initAuth() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) { currentUser = session.user; showApp(); }
+  else { showLogin(); }
+  sb.auth.onAuthStateChange((_e, session) => {
+    if (session) { currentUser = session.user; showApp(); }
+    else { showLogin(); }
+  });
+}
+function showLogin() {
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('login-page').style.display = 'flex';
+  document.getElementById('app').style.display = 'none';
+}
+function showApp() {
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('login-page').style.display = 'none';
+  document.getElementById('app').style.display = 'flex';
+  if (currentUser) document.getElementById('user-email').textContent = currentUser.email;
+  loadData();
+  setTimeout(initMap, 200);
+}
+async function doLogin() {
+  const email = document.getElementById('login-email').value.trim();
+  const pw = document.getElementById('login-password').value;
+  const btn = document.getElementById('login-btn');
+  const errEl = document.getElementById('login-error');
+  if (!email || !pw) { showLoginError('Fyll inn e-post og passord.'); return; }
+  btn.disabled = true; btn.textContent = 'Logger inn...';
+  const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+  btn.disabled = false; btn.textContent = 'Logg inn';
+  if (error) showLoginError(error.message === 'Invalid login credentials' ? 'Feil e-post eller passord.' : error.message);
+}
+function showLoginError(msg) {
+  const el = document.getElementById('login-error');
+  el.textContent = msg; el.style.display = 'block';
+}
+async function doLogout() {
+  await sb.auth.signOut();
+  allUPS = [];
+}
+document.getElementById('login-password').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+
+// ── Data ──
+async function loadData() {
+  const { data, error } = await sb
+    .from('ups_enheter')
+    .select('*, service_historikk(*)')
+    .order('navn');
+  if (error) { toast('Feil ved lasting av data.'); return; }
+  allUPS = data || [];
+  renderStats();
+  renderAlerts();
+  renderList(document.getElementById('list-search').value);
+  renderMapMarkers();
+}
+
+async function saveUPS(obj, editId) {
+  const row = {
+    navn: obj.navn, adresse: obj.adresse, kontakt: obj.kontakt,
+    tlf: obj.tlf, modell: obj.modell, lat: obj.lat, lng: obj.lng,
+    sist_service: obj.sist_service, info: obj.info, img_url: obj.img_url,
+    opprettet_av: currentUser.id
+  };
+  if (editId) {
+    const { error } = await sb.from('ups_enheter').update(row).eq('id', editId);
+    if (error) throw error;
+  } else {
+    const { error } = await sb.from('ups_enheter').insert(row);
+    if (error) throw error;
+  }
+  await loadData();
+}
+
+async function deleteUPS(id) {
+  const { error } = await sb.from('ups_enheter').delete().eq('id', id);
+  if (error) { toast('Feil ved sletting.'); return; }
+  closeModal();
+  await loadData();
+  toast('UPS slettet.');
+}
+
+async function registrerService(upsId) {
+  const navn = document.getElementById('sn-' + upsId)?.value.trim();
+  const kom = document.getElementById('sk-' + upsId)?.value.trim();
+  const msgEl = document.getElementById('sv-msg-' + upsId);
+  if (!navn) { if (msgEl) { msgEl.textContent = 'Skriv inn navn for å bekrefte.'; msgEl.style.color = '#DC2626'; } return; }
+  const { error: e1 } = await sb.from('service_historikk').insert({
+    ups_id: upsId, dato: today(), utfort_av: navn, kommentar: kom || null, registrert_av: currentUser.id
+  });
+  if (e1) { toast('Feil ved lagring av service.'); return; }
+  const { error: e2 } = await sb.from('ups_enheter').update({ sist_service: today() }).eq('id', upsId);
+  if (e2) { toast('Feil ved oppdatering av dato.'); return; }
+  await loadData();
+  closeModal();
+  toast('Service registrert! Neste service om 12 måneder.');
+  setTimeout(() => showDetail(upsId), 300);
+}
+
+// ── Upload bilde til Supabase Storage ──
+async function uploadBilde(file) {
+  const ext = file.name.split('.').pop();
+  const path = `ups/${Date.now()}.${ext}`;
+  const { error } = await sb.storage.from('ups-bilder').upload(path, file, { upsert: true });
+  if (error) return null;
+  const { data } = sb.storage.from('ups-bilder').getPublicUrl(path);
+  return data.publicUrl;
+}
+
+// ── Render stats ──
+function renderStats() {
+  document.getElementById('stat-total').textContent = allUPS.length;
+  document.getElementById('stat-snart').textContent = allUPS.filter(u => { const d = daysUntilNext(u.sist_service); return d >= 30 && d < 90; }).length;
+  document.getElementById('stat-kritisk').textContent = allUPS.filter(u => daysUntilNext(u.sist_service) < 30).length;
+}
+
+// ── Render alerts ──
+function renderAlerts() {
+  const wrap = document.getElementById('alerts-wrap');
+  const urgent = allUPS.filter(u => daysUntilNext(u.sist_service) < 90).sort((a, b) => daysUntilNext(a.sist_service) - daysUntilNext(b.sist_service));
+  if (!urgent.length) { wrap.innerHTML = ''; return; }
+  wrap.innerHTML = `<div class="alerts-section"><div class="alerts-title">Varsler</div>` +
+    urgent.map(u => {
+      const d = daysUntilNext(u.sist_service);
+      return `<div class="alert-card" onclick="showDetail('${u.id}')">
+        <div><div class="alert-name">${u.navn}</div><div class="alert-addr">${u.adresse || ''}</div></div>
+        <span class="badge ${d < 30 ? 'badge-red' : 'badge-orange'}">${d < 0 ? 'Forfalt' : d + ' dager'}</span>
+      </div>`;
+    }).join('') + '</div>';
+}
+
+// ── Render list ──
+function setFilter(f, el) {
+  activeFilter = f;
+  document.querySelectorAll('.fbtn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  renderList(document.getElementById('list-search').value);
+}
+function renderList(q = '') {
+  const filtered = allUPS.filter(u => {
+    const d = daysUntilNext(u.sist_service);
+    if (activeFilter === 'red' && d >= 30) return false;
+    if (activeFilter === 'orange' && (d < 30 || d >= 90)) return false;
+    if (activeFilter === 'green' && d < 90) return false;
+    return !q || u.navn.toLowerCase().includes(q.toLowerCase()) || (u.adresse || '').toLowerCase().includes(q.toLowerCase());
+  });
+  const el = document.getElementById('ups-list');
+  if (!filtered.length) { el.innerHTML = '<div class="empty-state">Ingen UPS-er funnet.</div>'; return; }
+  el.innerHTML = filtered.map(u => {
+    const d = daysUntilNext(u.sist_service), c = statusColor(d);
+    return `<div class="ups-card" onclick="showDetail('${u.id}')">
+      <div class="ups-card-top">
+        <div class="ups-card-name"><span class="sdot" style="background:${c};"></span>${u.navn}</div>
+        <span class="ups-card-days" style="color:${c};">${statusText(d)}</span>
+      </div>
+      <div class="ups-card-addr">${u.adresse || ''}</div>
+      <div class="ups-card-meta">${u.kontakt || '—'} · ${u.tlf || '—'} · ${u.modell || '—'}</div>
+    </div>`;
+  }).join('');
+}
+
+// ── Map ──
+function initMap() {
+  if (leafletMap) return;
+  leafletMap = L.map('map', { zoomControl: true }).setView([59.91, 10.75], 9);
+  L.tileLayer(
+    `https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/{z}/{x}/{y}?access_token=${MAPBOX_TOKEN}`,
+    { attribution: '© <a href="https://www.mapbox.com/">Mapbox</a> © <a href="https://www.openstreetmap.org/">OpenStreetMap</a>', tileSize: 512, zoomOffset: -1 }
+  ).addTo(leafletMap);
+  renderMapMarkers();
+}
+
+function renderMapMarkers() {
+  if (!leafletMap) return;
+  mapMarkers.forEach(m => leafletMap.removeLayer(m));
+  mapMarkers = [];
+  allUPS.forEach(u => {
+    const d = daysUntilNext(u.sist_service), c = statusColor(d);
+    const icon = L.divIcon({
+      className: '',
+      html: `<div style="width:16px;height:16px;border-radius:50%;background:${c};border:2.5px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.3);cursor:pointer;"></div>`,
+      iconSize: [16, 16], iconAnchor: [8, 8], popupAnchor: [0, -10]
+    });
+    const marker = L.marker([u.lat, u.lng], { icon }).addTo(leafletMap);
+    marker.bindPopup(`
+      <div class="popup-name">${u.navn}</div>
+      <div class="popup-addr">${u.adresse || ''}</div>
+      <div class="popup-days" style="color:${c};">${statusText(d)}</div>
+      <a class="popup-link" href="#" onclick="showDetail('${u.id}');return false;">Vis detaljer →</a>
+    `);
+    marker.on('click', () => marker.openPopup());
+    mapMarkers.push(marker);
+  });
+}
+
+// ── Detail modal ──
+function showDetail(id) {
+  const u = allUPS.find(x => x.id === id); if (!u) return;
+  const d = daysUntilNext(u.sist_service), c = statusColor(d);
+  const hist = u.service_historikk || [];
+  document.getElementById('modal-content').innerHTML = `
+    <div class="modal-title"><span class="sdot" style="background:${c};width:11px;height:11px;border-radius:50%;"></span>${u.navn}</div>
+    <div class="modal-tabs">
+      <button class="mtab active" onclick="mTab('info',this,'${id}')">Info</button>
+      <button class="mtab" onclick="mTab('hist',this,'${id}')">Historikk (${hist.length})</button>
+      <button class="mtab" onclick="mTab('bilde',this,'${id}')">Bilde</button>
+    </div>
+    <div id="mt-info-${id}">
+      <div class="detail-row"><span class="dl">Adresse</span><span class="dv">${u.adresse || '—'}</span></div>
+      <div class="detail-row"><span class="dl">Kontakt</span><span class="dv">${u.kontakt || '—'}</span></div>
+      <div class="detail-row"><span class="dl">Telefon</span><span class="dv">${u.tlf || '—'}</span></div>
+      <div class="detail-row"><span class="dl">Modell</span><span class="dv">${u.modell || '—'}</span></div>
+      <div class="detail-row"><span class="dl">Siste service</span><span class="dv">${u.sist_service}</span></div>
+      <div class="detail-row"><span class="dl">Neste service</span><span class="dv" style="color:${c};">${statusText(d)}</span></div>
+      ${u.info ? `<div class="detail-row"><span class="dl">Merknader</span><span class="dv">${u.info}</span></div>` : ''}
+      <div class="service-box">
+        <div class="service-box-title">Registrer utført service</div>
+        <input class="service-input" type="text" id="sn-${id}" placeholder="Ditt fulle navn (signatur) *" />
+        <textarea class="service-input" id="sk-${id}" placeholder="Kommentar til servicebesøket (valgfritt)" style="min-height:52px;resize:vertical;"></textarea>
+        <button class="btn-service" onclick="registrerService('${id}')">Bekreft utført service ✓</button>
+        <div id="sv-msg-${id}" style="font-size:12px;margin-top:6px;text-align:center;"></div>
+      </div>
+    </div>
+    <div id="mt-hist-${id}" style="display:none;">
+      ${hist.length
+        ? [...hist].sort((a,b)=>b.dato.localeCompare(a.dato)).map(h => `
+            <div class="hist-item">
+              <div class="hist-top"><span class="hist-date">${h.dato}</span><span class="hist-by">av ${h.utfort_av}</span></div>
+              ${h.kommentar ? `<div class="hist-comment">${h.kommentar}</div>` : ''}
+            </div>`).join('')
+        : '<div class="no-hist">Ingen historikk ennå.</div>'}
+    </div>
+    <div id="mt-bilde-${id}" style="display:none;">
+      ${u.img_url
+        ? `<img src="${u.img_url}" class="img-full" alt="UPS bilde" />`
+        : `<div class="img-placeholder" onclick="document.getElementById('miu-${id}').click()">Trykk for å laste opp bilde</div>`}
+      <label class="img-upload-label" for="miu-${id}">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+        ${u.img_url ? 'Bytt bilde' : 'Last opp bilde'}
+      </label>
+      <input type="file" id="miu-${id}" accept="image/*" style="display:none;" onchange="saveModalImg(this,'${id}')" />
+    </div>
+    <div class="modal-actions">
+      <button class="btn-edit" onclick="startEdit('${id}')">Rediger</button>
+      <button class="btn-delete" onclick="confirmDelete('${id}')">Slett</button>
+      <button class="btn-close" onclick="closeModal()">Lukk</button>
+    </div>`;
+  document.getElementById('overlay').classList.add('open');
+}
+
+async function saveModalImg(input, id) {
+  const file = input.files[0]; if (!file) return;
+  toast('Laster opp bilde...');
+  const url = await uploadBilde(file);
+  if (!url) { toast('Feil ved opplasting.'); return; }
+  await sb.from('ups_enheter').update({ img_url: url }).eq('id', id);
+  await loadData();
+  closeModal();
+  setTimeout(() => showDetail(id), 300);
+  toast('Bilde lagret!');
+}
+
+function mTab(tab, el, id) {
+  document.querySelectorAll('.mtab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  ['info','hist','bilde'].forEach(t => { const e = document.getElementById('mt-' + t + '-' + id); if (e) e.style.display = 'none'; });
+  const show = document.getElementById('mt-' + tab + '-' + id); if (show) show.style.display = '';
+}
+
+function confirmDelete(id) {
+  const u = allUPS.find(x => x.id === id);
+  if (confirm('Slett ' + u.navn + '?\nDette kan ikke angres.')) deleteUPS(id);
+}
+function closeModal() { document.getElementById('overlay').classList.remove('open'); }
+function overlayClick(e) { if (e.target === document.getElementById('overlay')) closeModal(); }
+
+// ── Edit ──
+function startEdit(id) {
+  const u = allUPS.find(x => x.id === id); if (!u) return;
+  closeModal();
+  switchTabById('ny');
+  document.getElementById('form-title').textContent = 'Rediger UPS';
+  document.getElementById('edit-id').value = id;
+  document.getElementById('f-navn').value = u.navn || '';
+  document.getElementById('f-kontakt').value = u.kontakt || '';
+  document.getElementById('f-tlf').value = u.tlf || '';
+  document.getElementById('f-modell').value = u.modell || '';
+  document.getElementById('f-dato').value = u.sist_service || '';
+  document.getElementById('f-info').value = u.info || '';
+  document.getElementById('f-adresse').value = u.adresse || '';
+  document.getElementById('f-lat').value = u.lat || '';
+  document.getElementById('f-lng').value = u.lng || '';
+  document.getElementById('save-btn').textContent = 'Lagre endringer';
+  document.getElementById('cancel-btn').style.display = 'block';
+  pendingImg = null;
+  document.getElementById('img-preview-wrap').innerHTML = u.img_url
+    ? `<img src="${u.img_url}" class="img-preview" alt="Bilde" />` : '';
+}
+
+function avbryt() { resetForm(); switchTabById('liste'); }
+
+// ── GPS ──
+function hentGPS() {
+  const s = document.getElementById('gps-status');
+  s.style.display = 'block'; s.textContent = 'Henter posisjon...'; s.style.color = '#64748B';
+  if (!navigator.geolocation) { s.textContent = 'GPS ikke støttet.'; s.style.color = '#DC2626'; return; }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      document.getElementById('f-lat').value = pos.coords.latitude.toFixed(6);
+      document.getElementById('f-lng').value = pos.coords.longitude.toFixed(6);
+      s.textContent = 'Posisjon hentet! Nøyaktighet: ±' + Math.round(pos.coords.accuracy) + ' meter';
+      s.style.color = '#166534';
+    },
+    err => {
+      const msgs = { 1: 'Tilgang til posisjon ble nektet.', 2: 'Posisjon ikke tilgjengelig.', 3: 'Tidsavbrudd.' };
+      s.textContent = msgs[err.code] || 'Feil ved henting av posisjon.'; s.style.color = '#DC2626';
+    },
+    { enableHighAccuracy: true, timeout: 12000 }
+  );
+}
+
+// ── Save UPS ──
+function previewImg(input) {
+  const file = input.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    pendingImg = { file, dataUrl: e.target.result };
+    document.getElementById('img-preview-wrap').innerHTML = `<img src="${e.target.result}" class="img-preview" alt="Forhåndsvisning" />`;
+  };
+  reader.readAsDataURL(file);
+}
+
+async function lagreUPS() {
+  const navn = document.getElementById('f-navn').value.trim();
+  const dato = document.getElementById('f-dato').value;
+  const lat = parseFloat(document.getElementById('f-lat').value);
+  const lng = parseFloat(document.getElementById('f-lng').value);
+  const editId = document.getElementById('edit-id').value;
+  const msg = document.getElementById('form-msg');
+
+  if (!navn || !dato) { msg.textContent = 'Fyll ut navn og servicedato.'; msg.style.color = '#DC2626'; return; }
+  if (isNaN(lat) || isNaN(lng)) { msg.textContent = 'Posisjon mangler. Bruk GPS eller fyll inn koordinater.'; msg.style.color = '#DC2626'; return; }
+
+  const saveBtn = document.getElementById('save-btn');
+  saveBtn.disabled = true; saveBtn.textContent = 'Lagrer...';
+
+  let imgUrl = null;
+  if (pendingImg) {
+    imgUrl = await uploadBilde(pendingImg.file);
+  } else if (editId) {
+    const existing = allUPS.find(x => x.id === editId);
+    imgUrl = existing?.img_url || null;
+  }
+
+  try {
+    await saveUPS({
+      navn, lat, lng,
+      kontakt: document.getElementById('f-kontakt').value.trim() || null,
+      tlf: document.getElementById('f-tlf').value.trim() || null,
+      modell: document.getElementById('f-modell').value.trim() || null,
+      sist_service: dato,
+      info: document.getElementById('f-info').value.trim() || null,
+      adresse: document.getElementById('f-adresse').value.trim() || null,
+      img_url: imgUrl
+    }, editId || null);
+
+    resetForm();
+    msg.textContent = editId ? 'Endringer lagret!' : 'UPS registrert!';
+    msg.style.color = '#166534';
+    setTimeout(() => { msg.textContent = ''; switchTabById('kart'); }, 1500);
+    toast(editId ? 'Endringer lagret!' : 'Ny UPS registrert!');
+  } catch (e) {
+    msg.textContent = 'Feil ved lagring: ' + e.message;
+    msg.style.color = '#DC2626';
+  }
+  saveBtn.disabled = false;
+  saveBtn.textContent = document.getElementById('edit-id').value ? 'Lagre endringer' : 'Registrer UPS';
+}
+
+function resetForm() {
+  ['f-navn','f-kontakt','f-tlf','f-modell','f-info','f-adresse'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('f-dato').value = today();
+  document.getElementById('f-lat').value = '';
+  document.getElementById('f-lng').value = '';
+  document.getElementById('edit-id').value = '';
+  document.getElementById('form-title').textContent = 'Registrer ny UPS';
+  document.getElementById('save-btn').textContent = 'Registrer UPS';
+  document.getElementById('save-btn').disabled = false;
+  document.getElementById('cancel-btn').style.display = 'none';
+  document.getElementById('img-preview-wrap').innerHTML = '';
+  document.getElementById('form-msg').textContent = '';
+  const gs = document.getElementById('gps-status'); gs.style.display = 'none'; gs.textContent = '';
+  pendingImg = null;
+}
+
+// ── Tabs ──
+function switchTab(name, el) {
+  ['kart','liste','ny'].forEach(v => { document.getElementById('view-' + v).style.display = 'none'; });
+  document.getElementById('view-' + name).style.display = '';
+  document.querySelectorAll('.tab-btn').forEach(t => t.classList.remove('active'));
+  if (el) el.classList.add('active');
+  if (name === 'kart') {
+    renderAlerts(); renderStats();
+    setTimeout(() => { if (leafletMap) leafletMap.invalidateSize(); else initMap(); }, 100);
+  }
+  if (name === 'liste') renderList(document.getElementById('list-search').value);
+  if (name === 'ny' && !document.getElementById('edit-id').value) resetForm();
+}
+function switchTabById(name) { switchTab(name, document.getElementById('tab-' + name)); }
+
+// ── Init ──
+document.getElementById('f-dato').value = today();
+initAuth();
+</script>
+</body>
+</html>
